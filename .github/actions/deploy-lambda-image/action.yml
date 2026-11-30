@@ -26,6 +26,12 @@ inputs:
     description: "Publish a numbered Lambda version as well as updating $LATEST. The string 'true' enables it."
     required: false
     default: "false"
+  env_tag:
+    # ECR lifecycle policies that keep env.* tags then keep the image a
+    # function runs, which Lambda fetches again from time to time.
+    description: "Tag to move to the deployed image once the function has updated (e.g. env.prod). Empty leaves the image's tags alone."
+    required: false
+    default: ""
 runs:
   using: "composite"
   steps:
@@ -39,6 +45,7 @@ runs:
       shell: bash
       env:
         PUBLISH: ${{ inputs.publish }}
+        ENV_TAG: ${{ inputs.env_tag }}
       run: |
         "${{ github.action_path }}/deploy.sh" \
           "${{ inputs.lambda_name }}" \
