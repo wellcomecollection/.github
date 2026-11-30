@@ -29,7 +29,7 @@ inputs:
   env_tag:
     # ECR lifecycle policies that keep env.* tags then keep the image a
     # function runs, which Lambda fetches again from time to time.
-    description: "Tag to move to the deployed image once the function has updated (e.g. env.prod). Empty leaves the image's tags alone."
+    description: "Tag to move to the deployed image once the function has updated (e.g. env.prod). Only the newest deploy's image carries it, so earlier published versions are not covered. Empty leaves the image's tags alone."
     required: false
     default: ""
 runs:

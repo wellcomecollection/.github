@@ -48,21 +48,31 @@ if [[ -n "$ENV_TAG" ]]; then
     REPOSITORY="${REGISTRY#*/}/${IMAGE_NAME}"
   fi
 
-  echo "Moving tag ${ENV_TAG} to ${REPOSITORY}:${DEPLOY_TAG}"
+  # The digest the function resolved, not the deploy tag looked up again,
+  # which could have been pushed over since the update.
+  DIGEST="sha256:$(aws lambda get-function-configuration \
+    --function-name "${LAMBDA_NAME}" \
+    --query 'CodeSha256' \
+    --output text)"
+
+  echo "Moving tag ${ENV_TAG} to ${REPOSITORY}@${DIGEST}"
   IMAGE=$(aws ecr batch-get-image \
     --registry-id "${REGISTRY_ID}" \
     --repository-name "${REPOSITORY}" \
-    --image-ids imageTag="${DEPLOY_TAG}" \
+    --image-ids imageDigest="${DIGEST}" \
     --query 'images[0]' \
     --output json)
+  if [[ "$(jq -r '.imageId.imageDigest // empty' <<<"${IMAGE}")" != "${DIGEST}" ]]; then
+    echo "No image ${DIGEST} in ${REPOSITORY}, so ${ENV_TAG} was not moved" >&2
+    exit 1
+  fi
 
-  # Written to a file byte for byte, and put with its digest, so the tag can
-  # only land on the image the function runs and never on a near copy.
+  # Written to a file byte for byte and put with its digest, so the tag can
+  # only land on that image.
   MANIFEST_FILE=$(mktemp)
   trap 'rm -f "${MANIFEST_FILE}"' EXIT
   jq -j '.imageManifest' <<<"${IMAGE}" >"${MANIFEST_FILE}"
   MEDIA_TYPE=$(jq -r '.imageManifestMediaType' <<<"${IMAGE}")
-  DIGEST=$(jq -r '.imageId.imageDigest' <<<"${IMAGE}")
 
   # ECR refuses to put a tag on the image that already has it, which happens
   # when the same image is deployed again.
